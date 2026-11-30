@@ -890,6 +890,20 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   }
 
   /* ---------- Render ---------- */
+  var areasListMarkup = null;
+  function refreshAreasList(){
+    var active = document.activeElement;
+    // Rebuilding a native datalist while its input is focused closes the suggestions.
+    if (active && active.getAttribute('list') === 'areasList') return;
+    var markup = areas().map(function(a){ return '<option value="' + esc(a) + '">'; }).join('');
+    if (markup !== areasListMarkup){
+      $('#areasList').innerHTML = markup;
+      areasListMarkup = markup;
+    }
+  }
+  document.addEventListener('focusout', function(e){
+    if (e.target && e.target.getAttribute('list') === 'areasList') setTimeout(refreshAreasList, 0);
+  });
   function renderHeader(){
     $('#hTitle').textContent = S.roster.title || 'Fiesta de fin de año';
     $('#hIn').textContent = arrivedCount();
@@ -904,7 +918,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     }[S.mode] || ['', ''];
     $('#hLogout').hidden = !(S.mode === 'api' || S.mode === 'local');
     var p = $('#hStatus'); p.className = 'pill ' + st[0]; p.querySelector('span').textContent = st[1];
-    $('#areasList').innerHTML = areas().map(function(a){ return '<option value="' + esc(a) + '">'; }).join('');
+    refreshAreasList();
   }
   setInterval(function(){ if (S.mode === 'api') renderHeader(); }, 5000);
   function renderAll(){
