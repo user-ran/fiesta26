@@ -259,7 +259,7 @@ body.setup .tabs{visibility:hidden}
     <div class="toolbar">
       <input class="inp" id="mpQ" placeholder="Buscar invitado para ver su mesa…" style="flex:1;min-width:200px" autocomplete="off">
       <div class="seg" id="mpMode"><button data-m="asig" class="on">Asignación</button><button data-m="lleg">Llegadas</button></div>
-      <label class="muted" id="mpSeatsW" style="font-size:14px;display:flex;gap:6px;align-items:center">Lugares por mesa <select class="inp" id="mpSeats" style="padding:7px 9px"></select></label>
+      <label class="muted" id="mpSeatsW" style="font-size:14px;display:flex;gap:6px;align-items:center">Lugares predeterminados <select class="inp" id="mpSeats" style="padding:7px 9px"></select></label>
       <div class="seg"><button id="mpZm" title="Alejar" aria-label="Alejar">−</button><button id="mpZp" title="Acercar" aria-label="Acercar">+</button><button id="mpZf">Ajustar</button></div>
     </div>
     <div id="mpHits" class="mp-hits"></div>
@@ -289,7 +289,7 @@ body.setup .tabs{visibility:hidden}
             <h2 class="sec">2 · Asigna las mesas</h2>
             <p class="sec-d">Automático: agrupa por área y llena mesas sin partir áreas pequeñas. Respeta las mesas que ya pusiste a mano.</p>
             <div class="row">
-              <label class="field" style="flex:0 0 130px">Lugares por mesa
+              <label class="field" style="flex:0 0 130px">Lugares predeterminados
                 <input class="inp" id="aSeats" type="number" min="1" max="40" value="10">
               </label>
               <button class="btn primary" id="aAuto">Asignar a quienes no tienen mesa</button>
@@ -603,9 +603,14 @@ function mountReception(root, api){
   render();
   return { refresh: function(){ if (!res.querySelector('.walk')) render(); }, focus: function(){ q.focus(); } };
 }
-function suggestTableFor(guests, seats){
+function suggestTableFor(guests, seats, caps){
   var occ = {}, max = 0;
   guests.forEach(function(g){ var m = mesaVal(g.m); if (m !== null){ occ[m] = (occ[m] || 0) + 1; if (Number(m) > max) max = Number(m); } });
+  if (caps){
+    var nums = Object.keys(caps).map(Number).sort(function(a,b){ return a-b; });
+    for (var i = 0; i < nums.length; i++) if ((occ[nums[i]] || 0) < caps[nums[i]]) return nums[i];
+    return null;
+  }
   for (var t = 1; t <= max; t++) if ((occ[t] || 0) < seats) return t;
   return max + 1;
 }
@@ -643,7 +648,7 @@ function toCSV(rows){
     undo: function(id){ delete st.arrivals[id]; save(); },
     addWalkin: function(o){ var id = newId(); st.extra.push({ id: id, n: o.n, a: o.a, m: o.m, w: 1 }); rebuild(); save(); return id; },
     areas: function(){ var s = {}; G.forEach(function(g){ if (g.a) s[g.a] = 1; }); return Object.keys(s).sort(); },
-    suggestTable: function(){ return suggestTableFor(G, D.seats || 10); }
+    suggestTable: function(){ return suggestTableFor(G, D.seats || 10, D.capacities); }
   });
   head(); rc.focus();
   document.getElementById('kDev').addEventListener('change', function(e){ device = e.target.value.trim(); try { localStorage.setItem('ranf_device', device); } catch(_){} });
@@ -681,12 +686,16 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     {s:20,k:'sq',x:1120,y:494},{s:21,k:'rh',x:1120,y:392},{s:22,k:'sq',x:1120,y:292},{s:23,k:'rh',x:1120,y:190}
   ];
   var DIM = { sq: [64, 64], rh: [96, 58], rv: [58, 96], big: [66, 124] };
-  function defaultMapa(){ var t = {}; PLAN.forEach(function(p){ t[p.s] = { n: p.s, a: '' }; }); return { t: t }; }
+  function defaultMapa(){ var t = {}; PLAN.forEach(function(p){ t[p.s] = { n: p.s, a: '', c: null }; }); return { t: t }; }
   function normMapa(m){
     var out = defaultMapa(), src = (m && m.t) || {}, used = {}, bad = [];
     PLAN.forEach(function(p){
       var e = src[p.s], n = e ? Math.floor(Number(e.n)) : p.s;
-      if (e) out.t[p.s].a = String(e.a || '').slice(0, 60);
+      if (e){
+        out.t[p.s].a = String(e.a || '').slice(0, 60);
+        var c = Number(e.c);
+        if (Number.isInteger(c) && c >= 1 && c <= 40) out.t[p.s].c = c;
+      }
       if (n > 0 && n < 1000 && !used[n]){ used[n] = 1; out.t[p.s].n = n; } else bad.push(p.s);
     });
     bad.forEach(function(s){ var n = 1; while (used[n]) n++; used[n] = 1; out.t[s].n = n; });
@@ -695,7 +704,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   var S = { mode: 'loading', role: null, roster: { title: '', seats: 10, guests: {} }, arrivals: {}, G: [], idx: [], preview: null, openMesa: null, sheetUrl: '', puertaKey: '' };
   var tab = 'recepcion', rc = null, listDirty = false;
   var mpMode = 'asig', mpZoom = 1;
-  S.mapa = defaultMapa(); S.mapaSync = null; S.tm = null;
+  S.mapa = defaultMapa(); S.mapaSync = null; S.capacityLocal = false; S.tm = null;
   try { var lm = JSON.parse(localStorage.getItem('ranf_mapa') || 'null'); if (lm) S.mapa = normMapa(lm); } catch(e){}
   var device = lsGet('ranf_device') || '';
   var apiUrl = API_URL || lsGet('ranf_api') || '';
@@ -752,7 +761,21 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     (r.guests || []).forEach(function(x){ g[x.id] = { n: x.n, a: x.a, m: x.m, o: x.o, w: x.w }; });
     setRoster({ title: r.title, seats: r.seats, guests: g });
     S.arrivals = r.arrivals || {};
-    if ('mapa' in r){ S.mapaSync = true; if (r.mapa){ S.mapa = normMapa(r.mapa); lsSet('ranf_mapa', JSON.stringify(S.mapa)); } }
+    if ('mapa' in r){
+      S.mapaSync = true;
+      if (r.mapa){
+        var incoming = normMapa(r.mapa), raw = r.mapa.t || {};
+        S.capacityLocal = false;
+        PLAN.forEach(function(p){
+          var saved = S.mapa.t[p.s], remote = raw[p.s];
+          if (saved.c !== null && (!remote || !Object.prototype.hasOwnProperty.call(remote, 'c'))){
+            incoming.t[p.s].c = saved.c;
+            S.capacityLocal = true;
+          }
+        });
+        S.mapa = incoming; lsSet('ranf_mapa', JSON.stringify(S.mapa));
+      }
+    }
     else if (S.mapaSync === null) S.mapaSync = false;
     if (prevRole !== S.role) applyRole();
     renderAll();
@@ -900,7 +923,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     return { t: t, none: none };
   }
   function renderMesas(){
-    var d = tablesData(), seats = S.roster.seats, keys = Object.keys(d.t).sort(function(a, b){ return Number(a) - Number(b); });
+    var d = tablesData(), keys = Object.keys(d.t).sort(function(a, b){ return Number(a) - Number(b); });
     var f = norm($('#mFilter').value), onlyP = $('#mOnlyPending').checked, arrived = arrivedCount();
     $('#mStats').innerHTML =
       '<div class="stat"><b>' + S.G.length + '</b><span>invitados</span></div>' +
@@ -912,10 +935,12 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     var html = list.filter(function(x){
       if (onlyP && x.g.every(function(g){ return S.arrivals[g.id]; })) return false;
       if (!f) return true;
-      return x.g.some(function(g){ return norm(g.n + ' ' + g.a).indexOf(f) >= 0; }) || ('mesa ' + x.k) === f || x.k === f;
+      var slot = slotOfNum(x.k); return (slot !== null && norm(S.mapa.t[slot].a).indexOf(f) >= 0) || x.g.some(function(g){ return norm(g.n + ' ' + g.a).indexOf(f) >= 0; }) || ('mesa ' + x.k) === f || x.k === f;
     }).map(function(x){
       var n = x.g.length, inn = x.g.filter(function(g){ return S.arrivals[g.id]; }).length;
       var ar = {}; x.g.forEach(function(g){ if (g.a) ar[g.a] = (ar[g.a] || 0) + 1; });
+      var seats = tableCapacity(x.k), slot = slotOfNum(x.k);
+      var namedArea = slot === null ? '' : S.mapa.t[slot].a;
       var open = S.openMesa === x.k, over = x.k !== '' && n > seats;
       var body = open ? '<div class="mesa-list">' + x.g.slice().sort(function(a, b){ return a.n.localeCompare(b.n, 'es'); }).map(function(g){
         var a = S.arrivals[g.id];
@@ -926,7 +951,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
         '<div class="mesa-h" data-act="toggle" data-k="' + esc(x.k) + '" style="cursor:pointer"><b>' + (x.k === '' ? 'Sin mesa' : 'Mesa ' + esc(x.k)) + '</b>' +
         '<span>' + n + (x.k !== '' ? '/' + seats : '') + ' lugares · ' + inn + ' llegaron</span></div>' +
         '<div class="bar"><i style="width:' + (n ? Math.round(inn / n * 100) : 0) + '%"></i></div>' +
-        '<div class="mesa-tags">' + (over ? '<span class="tag bad">Sobrecupo</span>' : '') + Object.keys(ar).map(function(a){ return '<span class="tag">' + esc(a) + ' · ' + ar[a] + '</span>'; }).join('') + '</div>' +
+        '<div class="mesa-tags">' + (over ? '<span class="tag bad">Sobrecupo</span>' : '') + (namedArea ? '<span class="tag">Área: ' + esc(namedArea) + '</span>' : '') + Object.keys(ar).map(function(a){ return '<span class="tag">' + esc(a) + ' · ' + ar[a] + '</span>'; }).join('') + '</div>' +
         body + '</div>';
     }).join('');
     $('#mGrid').innerHTML = html || '<div class="empty" style="grid-column:1/-1"><b>No hay mesas que mostrar</b>Asigna mesas en la pestaña “Preparar lista”.</div>';
@@ -1055,30 +1080,31 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
 
   /* Mesas: asignación */
   function autoAssign(){
-    var seats = Number($('#aSeats').value) || 10, occ = {};
-    S.G.forEach(function(g){ if (g.m !== null) occ[g.m] = (occ[g.m] || 0) + 1; });
-    var groups = {}, order = [];
-    S.G.forEach(function(g){ if (g.m === null){ var a = g.a || 'Sin área'; if (!groups[a]){ groups[a] = []; order.push(a); } groups[a].push(g); } });
-    if (!order.length){ toast('Todos ya tienen mesa.'); return; }
-    var map = {}, chunks = [];
-    order.forEach(function(a){
-      var list = groups[a];
-      while (list.length > seats){
-        var t = 1; while ((occ[t] || 0) > 0) t++;
-        list.splice(0, seats).forEach(function(g){ map[g.id] = { m: t }; });
-        occ[t] = seats;
-      }
-      if (list.length) chunks.push(list);
+    var seats = Number($('#aSeats').value) || 10, occ = {}, map = {}, groups = Object.create(null);
+    var nums = PLAN.map(function(p){ return S.mapa.t[p.s].n; }).sort(function(a,b){ return a-b; });
+    S.G.forEach(function(g){
+      if (g.m !== null) occ[g.m] = (occ[g.m] || 0) + 1;
+      else { var a = g.a || 'Sin área'; (groups[a] = groups[a] || []).push(g); }
     });
-    chunks.sort(function(a, b){ return b.length - a.length; });
-    chunks.forEach(function(list){
-      var t = 1; while (seats - (occ[t] || 0) < list.length) t++;
-      list.forEach(function(g){ map[g.id] = { m: t }; });
-      occ[t] = (occ[t] || 0) + list.length;
+    var order = Object.keys(groups).sort(function(a,b){ return groups[b].length - groups[a].length; });
+    if (!order.length){ toast('Todos ya tienen mesa.'); return; }
+    function free(t){ return Math.max(0, tableCapacity(t, seats) - (occ[t] || 0)); }
+    var missing = 0;
+    order.forEach(function(a){
+      var list = groups[a].slice();
+      while (list.length){
+        var t = nums.find(function(n){ return free(n) >= list.length; });
+        if (t === undefined) t = nums.reduce(function(best,n){ return free(n) > (best === undefined ? 0 : free(best)) ? n : best; }, undefined);
+        if (t === undefined){ missing += list.length; break; }
+        var n = Math.min(list.length, free(t));
+        list.splice(0,n).forEach(function(g){ map[g.id] = { m: t }; });
+        occ[t] = (occ[t] || 0) + n;
+      }
     });
     var n = Object.keys(map).length;
     if (seats !== S.roster.seats) patchMeta({ seats: seats });
-    patchGuests(map).then(function(){ toast('Mesa asignada a ' + n + ' invitados.'); });
+    if (n) patchGuests(map).then(function(){ toast('Mesa asignada a ' + n + ' invitados.' + (missing ? ' Sin lugar: ' + missing + '.' : '')); });
+    else toast('No quedan lugares disponibles en el plano.');
   }
   function assignArea(){
     var a = $('#aArea').value, m = Number($('#aMesa').value);
@@ -1104,7 +1130,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     var core = document.getElementById('core-js').textContent;
     var kit = document.getElementById('kit-js').textContent;
     var title = S.roster.title || 'Fiesta de fin de año RAN';
-    var data = { title: title, seats: S.roster.seats, gen: Date.now(), arrivals: S.arrivals,
+    var data = { title: title, seats: S.roster.seats, capacities: capacityMap(), gen: Date.now(), arrivals: S.arrivals,
       guests: S.G.map(function(g){ return { id: g.id, n: g.n, a: g.a, m: g.m, w: g.w }; }) };
     var json = JSON.stringify(data).replace(/</g, '\\u003c');
     var close = '</' + 'script>';
@@ -1210,15 +1236,22 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   });
 
   /* ---------- Mapa del salón ---------- */
-  function chairs(k, w, h){
+  function chairs(k, w, h, seats){
     var c = [], g = 9;
-    function add(x, y, cw, ch){ c.push('<rect class="mp-ch" x="' + (x - cw / 2) + '" y="' + (y - ch / 2) + '" width="' + cw + '" height="' + ch + '" rx="4"/>'); }
-    function top(o){ add(o, -(h / 2 + g), 17, 11); add(o, h / 2 + g, 17, 11); }
-    function side(o){ add(-(w / 2 + g), o, 11, 17); add(w / 2 + g, o, 11, 17); }
-    if (k === 'sq'){ [-17, 17].forEach(function(o){ top(o); side(o); }); }
-    else if (k === 'rh'){ [-30, 0, 30].forEach(top); side(0); }
-    else if (k === 'rv'){ [-30, 0, 30].forEach(side); top(0); }
-    else { [-48, -24, 0, 24, 48].forEach(side); top(0); }
+    var sides = [w,h,w,h], counts = [0,0,0,0];
+    for(var i=0;i<seats;i++){
+      var best=0;
+      for(var j=1;j<4;j++) if(sides[j]/(counts[j]+1)>sides[best]/(counts[best]+1)) best=j;
+      counts[best]++;
+    }
+    counts.forEach(function(n,side){
+      for(var j=0;j<n;j++){
+        var len=sides[side], o=(j+0.5)*len/n-len/2, sz=Math.min(17, Math.max(2,len/n-2));
+        var horizontal=side%2===0, x=horizontal?o:(side===1?w/2+g:-w/2-g), y=horizontal?(side===0?-h/2-g:h/2+g):o;
+        var cw=horizontal?sz:11, ch=horizontal?11:sz;
+        c.push('<rect class="mp-ch" x="'+(x-cw/2)+'" y="'+(y-ch/2)+'" width="'+cw+'" height="'+ch+'" rx="3"/>');
+      }
+    });
     return c.join('');
   }
   function fit(label, maxW){
@@ -1241,6 +1274,15 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   function slotOfNum(n){
     for (var i = 0; i < PLAN.length; i++) if (S.mapa.t[PLAN[i].s].n === Number(n)) return PLAN[i].s;
     return null;
+  }
+  function tableCapacity(n, fallback){
+    var slot = slotOfNum(n), e = slot === null ? null : S.mapa.t[slot];
+    return e && e.c !== null ? e.c : (fallback || S.roster.seats);
+  }
+  function capacityMap(){
+    var caps = {};
+    PLAN.forEach(function(p){ var e = S.mapa.t[p.s]; caps[e.n] = tableCapacity(e.n); });
+    return caps;
   }
   function bgSvg(){
     var o = [];
@@ -1273,18 +1315,19 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     wrap.classList.toggle('q', hits.length > 0);
 
     var onPlan = {}; PLAN.forEach(function(p){ onPlan[S.mapa.t[p.s].n] = 1; });
-    var G = S.G.length, cap = PLAN.length * seats, placed = 0, none = 0, off = 0, offN = {};
+    var G = S.G.length, cap = PLAN.reduce(function(sum,p){ return sum + tableCapacity(S.mapa.t[p.s].n); },0), placed = 0, none = 0, off = 0, offN = {};
     S.G.forEach(function(g){ if (g.m === null) none++; else if (onPlan[g.m]) placed++; else { off++; offN[g.m] = 1; } });
     $('#mpStats').innerHTML =
       '<div class="stat"><b>' + G + '</b><span>invitados</span></div>' +
-      '<div class="stat"><b>' + cap + '</b><span>lugares · ' + PLAN.length + ' mesas × ' + seats + '</span></div>' +
+      '<div class="stat"><b>' + cap + '</b><span>lugares · ' + PLAN.length + ' mesas</span></div>' +
       '<div class="stat"><b>' + placed + '</b><span>sentados en el plano</span></div>' +
       '<div class="stat"><b>' + none + '</b><span>sin mesa</span></div>' +
       '<div class="stat"><b>' + arrivedCount() + '</b><span>ya llegaron</span></div>';
     var al = '';
-    if (G > cap) al += '<div class="mp-alert bad"><b>Faltan ' + (G - cap) + ' lugares.</b> Hay ' + G + ' invitados y el plano tiene capacidad para ' + cap + ' (' + PLAN.length + ' mesas × ' + seats + ').' + (seats < 12 ? ' Con 12 por mesa el máximo es ' + (PLAN.length * 12) + '.' : '') + '</div>';
+    if (G > cap) al += '<div class="mp-alert bad"><b>Faltan ' + (G - cap) + ' lugares.</b> Hay ' + G + ' invitados y el plano tiene capacidad para ' + cap + '.</div>';
     if (off) al += '<div class="mp-alert warn">' + off + ' invitados tienen una mesa que no existe en el plano (' + Object.keys(offN).sort(function(a, b){ return a - b; }).join(', ') + '). Cambia el número de alguna mesa o reasígnalos en “Preparar lista”.</div>';
     if (adm && S.mode === 'api' && S.mapaSync === false) al += '<div class="mp-alert warn">El Apps Script todavía no guarda el mapa: pega la versión nueva de Code.gs y vuelve a implementar. Mientras tanto, los cambios del mapa solo se ven en este dispositivo.</div>';
+    if (adm && S.mode === 'api' && S.capacityLocal) al += '<div class="mp-alert warn">El servidor no devolvió las capacidades individuales. Se conservan en este dispositivo; revisa el Apps Script para sincronizarlas.</div>';
     $('#mpMsg').innerHTML = al;
 
     var sel = $('#mpSeats'), opts = [10, 11, 12];
@@ -1299,7 +1342,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
 
     var s = ['<svg class="mp-svg" id="mpSvg" viewBox="0 0 1240 730" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Plano del salón con ' + PLAN.length + ' mesas">', BG];
     PLAN.forEach(function(p){
-      var e = S.mapa.t[p.s], n = e.n, list = by[n] || [], cnt = list.length;
+      var e = S.mapa.t[p.s], n = e.n, list = by[n] || [], cnt = list.length, seats = tableCapacity(n);
       var arr = list.filter(function(g){ return S.arrivals[g.id]; }).length;
       var d = DIM[p.k], w = d[0], h = d[1], manual = e.a, shown = manual || derivedArea(list);
       var fill;
@@ -1311,7 +1354,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       var cText = mpMode === 'asig' ? (cnt + '/' + seats) : ('✓ ' + arr + '/' + cnt);
       s.push('<g class="mp-t' + (cnt > seats ? ' over' : '') + (hitNums[n] ? ' hit' : '') + '" data-slot="' + p.s + '" transform="translate(' + p.x + ',' + p.y + ')" tabindex="0" role="button" aria-label="Mesa ' + n + (shown ? ', ' + esc(shown) : '') + ', ' + cnt + ' invitados">' +
         '<title>Mesa ' + n + (shown ? ' · ' + esc(shown) : '') + ' · ' + cnt + ' invitados, ' + arr + ' llegaron</title>' +
-        chairs(p.k, w, h) +
+        chairs(p.k, w, h, seats) +
         '<rect class="mp-body" x="' + (-w / 2) + '" y="' + (-h / 2) + '" width="' + w + '" height="' + h + '" rx="10" style="fill:' + fill + '"/>' +
         '<text class="mp-n" y="-6">' + n + '</text>' +
         (shown ? '<text class="mp-a' + (manual ? '' : ' der') + '" y="8" style="font-size:' + f.fs + 'px">' + esc(f.t) + '</text>'
@@ -1327,14 +1370,14 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     $('#mpLegend').innerHTML = (mpMode === 'asig'
       ? '<span><i style="background:#fff"></i>Sin invitados</span><span><i style="background:rgba(188,149,92,.4)"></i>Con invitados</span><span><i style="background:rgba(188,149,92,.66)"></i>Llena</span><span><i style="background:#FDECEA;border-color:#B42318"></i>Sobrecupo</span>'
       : '<span><i style="background:#fff"></i>Nadie ha llegado</span><span><i style="background:rgba(23,120,74,.4)"></i>Van llegando</span><span><i style="background:rgba(23,120,74,.7)"></i>Mesa completa</span>') +
-      '<span>' + (adm ? 'Toca una mesa para cambiar su número o su área.' : 'Toca una mesa para ver sus invitados.') + '</span>';
+      '<span>' + (adm ? 'Toca una mesa para editar su número, capacidad o área.' : 'Toca una mesa para ver sus invitados.') + '</span>';
   }
 
   function renderTmHead(){
     if (S.tm === null) return;
     var e = S.mapa.t[S.tm], list = guestsByNum()[e.n] || [], arr = list.filter(function(g){ return S.arrivals[g.id]; }).length, area = e.a || derivedArea(list);
     $('#tmTitle').textContent = 'Mesa ' + e.n;
-    $('#tmStats').textContent = (area ? area + ' · ' : '') + list.length + '/' + S.roster.seats + ' lugares · ' + arr + ' llegaron';
+    $('#tmStats').textContent = (area ? area + ' · ' : '') + list.length + '/' + tableCapacity(e.n) + ' lugares · ' + arr + ' llegaron';
   }
   function renderTmList(){
     if (S.tm === null) return;
@@ -1352,9 +1395,10 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     $('#tmModal').hidden = false;
     $('#tmForm').innerHTML = isAdmin()
       ? '<div class="row"><label class="field" style="flex:0 0 120px">Número de mesa<input class="inp" id="tmNum" type="number" min="1" max="99" inputmode="numeric" value="' + e.n + '"></label>' +
+        '<label class="field" style="flex:0 0 135px">Capacidad (personas)<input class="inp" id="tmCap" type="number" min="1" max="40" step="1" inputmode="numeric" value="' + (e.c === null ? '' : e.c) + '" placeholder="' + S.roster.seats + '"></label>' +
         '<label class="field" style="flex:1;min-width:160px">Área que la ocupa<input class="inp" id="tmArea" list="areasList" maxlength="60" value="' + esc(e.a) + '" placeholder="' + esc(derivedArea(list) || 'Ej. AGA') + '"></label>' +
         '<button class="btn primary" id="tmSave">Guardar</button></div>' +
-        '<p class="sec-d" style="margin:8px 0 14px">Si cambias el número, los invitados de esta mesa se mueven con ella; si ese número ya lo tiene otra mesa, las dos se intercambian. Si dejas el área vacía se muestra la de sus invitados.</p>'
+        '<p class="sec-d" style="margin:8px 0 14px">Si cambias el número, los invitados de esta mesa se mueven con ella; si ese número ya lo tiene otra mesa, las dos se intercambian. Si dejas la capacidad vacía se usa el valor predeterminado. Si dejas el área vacía se muestra la de sus invitados. Cambiar la capacidad no agrega ni elimina invitados.</p>'
       : '';
     renderTmHead(); renderTmList();
   }
@@ -1367,6 +1411,9 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     var slot = S.tm; if (slot === null || !isAdmin()) return;
     var num = Math.floor(Number($('#tmNum').value)), area = $('#tmArea').value.replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!(num >= 1 && num <= 99)){ toast('El número de mesa debe estar entre 1 y 99.'); return; }
+    var rawCap = $('#tmCap').value, capacity = rawCap === '' ? null : Number(rawCap);
+    if (capacity !== null && (!Number.isInteger(capacity) || capacity < 1 || capacity > 40)){ toast('La capacidad debe ser un número entero entre 1 y 40.'); return; }
+    if ($('#tmCap').validity.badInput){ toast('Escribe una capacidad válida.'); return; }
     var t = JSON.parse(JSON.stringify(S.mapa.t)), old = t[slot].n, map = {}, msg = 'Mesa ' + old + ' actualizada.', other = null;
     PLAN.forEach(function(p){ if (p.s !== slot && t[p.s].n === num) other = p.s; });
     if (num !== old){
@@ -1379,7 +1426,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       else msg = 'La mesa ' + old + ' ahora es la ' + num + '.';
       t[slot].n = num;
     }
-    t[slot].a = area;
+    t[slot].a = area; t[slot].c = capacity;
     S.mapa = { t: t };
     closeTable();
     if (Object.keys(map).length) patchGuests(map); else renderAll();
@@ -1412,7 +1459,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     if (b.getAttribute('data-act') === 'arrive') arrive(b.getAttribute('data-id'));
     else if (b.getAttribute('data-act') === 'undo') unarrive(b.getAttribute('data-id'));
   });
-  $('#tmModal').addEventListener('keydown', function(e){ if (e.key === 'Enter' && (e.target.id === 'tmNum' || e.target.id === 'tmArea')){ e.preventDefault(); saveTable(); } });
+  $('#tmModal').addEventListener('keydown', function(e){ if (e.key === 'Enter' && (e.target.id === 'tmNum' || e.target.id === 'tmArea' || e.target.id === 'tmCap')){ e.preventDefault(); saveTable(); } });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && S.tm !== null) closeTable(); });
   window.addEventListener('resize', function(){ if (tab === 'mapa') renderMapa(); });
 
@@ -1421,7 +1468,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     index: function(){ return S.idx; },
     arrivals: function(){ return S.arrivals; },
     arrive: arrive, undo: unarrive, addWalkin: addWalkin, areas: areas,
-    suggestTable: function(){ return suggestTableFor(S.G, S.roster.seats); }
+    suggestTable: function(){ return suggestTableFor(S.G, S.roster.seats, capacityMap()); }
   });
   renderHeader();
   if (!API_URL && lsGet('ranf_mode') === 'local' && !key) startLocal(); else connect();
