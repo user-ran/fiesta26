@@ -117,7 +117,6 @@ p.sec-d{margin:0 0 14px;color:var(--muted);font-size:14px}
 .mesa-h{display:flex;align-items:baseline;gap:8px}
 .mesa-h b{font-family:Montserrat,sans-serif;font-size:20px;font-weight:800;color:var(--guinda)}
 .mesa-h span{margin-left:auto;font-size:13px;color:var(--muted);text-align:right}
-.mesa-h .mesa-shortfall{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:8px;min-width:24px;height:24px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#D71920;color:#fff;font:700 13px/1 system-ui,sans-serif;flex-shrink:0}
 .mesa-h{align-items:center}
 .mesa-area{font-size:14px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
 .mesa-area.muted{font-weight:400}
@@ -209,6 +208,9 @@ body.setup .tabs{visibility:hidden}
 .mp-a{font-family:'Noto Sans',system-ui,sans-serif;font-weight:700;text-anchor:middle;fill:#4A1426}
 .mp-a.der{font-style:italic;font-weight:500;fill:#6A615A}
 .mp-c{font:600 11px 'Noto Sans',system-ui,sans-serif;text-anchor:middle;fill:#5A5149}
+.mp-shortfall circle{fill:#D71920;stroke:#fff;stroke-width:1.5}
+.mp-shortfall text{fill:#fff;font:800 13px 'Noto Sans',system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
+.mp-legend i.mp-shortfall-key{background:#D71920;border-color:#D71920;border-radius:50%}
 .modal{position:fixed;inset:0;background:rgba(30,25,21,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
 .modal[hidden]{display:none}
 .modal .sheet{background:#fff;width:min(580px,100%);max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px 22px}
@@ -1002,13 +1004,11 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
           '<div class="nm">' + esc(g.n) + '<small>' + esc(g.a || 'Sin área') + (a && a.t ? ' · ' + fmtTime(a.t) : '') + '</small></div></div>';
       }).join('') + '</div>' : '<div class="muted" style="font-size:13px">No hay invitados asignados a esta mesa.</div>') : '';
       var title = x.k === '' ? 'Sin mesa' : 'Mesa ' + esc(x.k);
-      var shortfall = x.k === '' ? 0 : Math.max(0, Math.min(10, seats) - n);
-      var shortfallBadge = shortfall ? '<span class="mesa-shortfall" title="Faltan '+shortfall+' para el mínimo de '+Math.min(10,seats)+'" aria-label="Faltan '+shortfall+' personas">'+shortfall+'</span>' : '';
       var tags = (over ? '<span class="tag bad">Sobrecupo: ' + (n-seats) + '</span>' : '') +
         (x.off && x.k !== '' ? '<span class="tag bad">Fuera del plano</span>' : '') +
         (!n ? '<span class="tag">Vacía</span>' : '');
       return '<div class="mesa-c' + (over ? ' over' : '') + (open ? ' open' : '') + (!n ? ' vacia' : '') + '">' +
-        '<button type="button" class="mesa-h" data-act="toggle" data-k="' + esc(x.k) + '" aria-expanded="' + open + '"><b>' + title + shortfallBadge + '</b><span>' + (open ? '−' : '+') + '</span></button>' +
+        '<button type="button" class="mesa-h" data-act="toggle" data-k="' + esc(x.k) + '" aria-expanded="' + open + '"><b>' + title + '</b><span>' + (open ? '−' : '+') + '</span></button>' +
         '<div class="mesa-area' + (area ? '' : ' muted') + '">' + esc(area || 'Sin área asignada') + '</div>' +
         '<div class="mesa-info"><span>' + n + (x.k !== '' ? '/' + seats : '') + ' asignados</span>' + (x.k !== '' ? '<span>' + Math.max(0,seats-n) + ' libres</span>' : '') + '</div>' +
         '<div class="bar" title="Progreso de llegadas"><i style="width:' + (n ? Math.round(inn/n*100) : 0) + '%"></i></div>' +
@@ -1437,6 +1437,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       if(reserved){shown='Representaciones';fill='#E4EDF8';}
       var f=fit(shown,w-8);
       var cText=reserved?seats+' lugares':mpMode==='asig'?(cnt+'/'+seats):('✓ '+arr+'/'+cnt);
+      var shortfall = reserved ? 0 : Math.max(0, Math.min(10, seats) - cnt);
+      var badge = shortfall ? '<g class="mp-shortfall" transform="translate('+(w/2-2)+','+(-h/2+2)+')"><title>Faltan '+shortfall+' personas para el mínimo de '+Math.min(10,seats)+'</title><circle r="12"/><text y="0">'+shortfall+'</text></g>' : '';
       s.push('<g class="mp-t' + (reserved ? ' rep' : '') + (cnt > seats ? ' over' : '') + (hitNums[n] ? ' hit' : '') + '" data-slot="' + p.s + '" transform="translate(' + p.x + ',' + p.y + ')" tabindex="0" role="button" aria-label="Mesa ' + n + (shown ? ', ' + esc(shown) : '') + ', ' + cnt + ' invitados">' +
         '<title>Mesa ' + n + (shown ? ' · ' + esc(shown) : '') + ' · ' + cnt + ' invitados, ' + arr + ' llegaron</title>' +
         chairs(p.k, w, h, seats) +
@@ -1444,7 +1446,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
         '<text class="mp-n" y="-6">' + n + '</text>' +
         (shown ? '<text class="mp-a' + (manual ? '' : ' der') + '" y="8" style="font-size:' + f.fs + 'px">' + esc(f.t) + '</text>'
                : (adm ? '<text class="mp-a der" y="8" style="font-size:10px;opacity:.55">+ área</text>' : '')) +
-        '<text class="mp-c" y="23">' + cText + '</text></g>');
+        '<text class="mp-c" y="23">' + cText + '</text>' + badge + '</g>');
     });
     s.push('</svg>');
     var sl = wrap.scrollLeft, st = wrap.scrollTop;
@@ -1456,6 +1458,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       ? '<span><i style="background:#fff"></i>Sin invitados</span><span><i style="background:rgba(188,149,92,.4)"></i>Con invitados</span><span><i style="background:rgba(188,149,92,.66)"></i>Llena</span><span><i style="background:#FDECEA;border-color:#B42318"></i>Sobrecupo</span>'
       : '<span><i style="background:#fff"></i>Nadie ha llegado</span><span><i style="background:rgba(23,120,74,.4)"></i>Van llegando</span><span><i style="background:rgba(23,120,74,.7)"></i>Mesa completa</span>') +
       '<span><i style="background:#E4EDF8;border-color:#5278A6"></i>Representaciones · libre acomodo</span>' +
+      '<span><i class="mp-shortfall-key"></i>Personas faltantes para llegar a 10</span>' +
       '<span>' + (adm ? 'Toca una mesa para editar su número, capacidad o área.' : 'Toca una mesa para ver sus invitados.') + '</span>';
   }
 
