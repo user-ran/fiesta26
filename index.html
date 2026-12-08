@@ -117,6 +117,7 @@ p.sec-d{margin:0 0 14px;color:var(--muted);font-size:14px}
 .mesa-h{display:flex;align-items:baseline;gap:8px}
 .mesa-h b{font-family:Montserrat,sans-serif;font-size:20px;font-weight:800;color:var(--guinda)}
 .mesa-h span{margin-left:auto;font-size:13px;color:var(--muted);text-align:right}
+.mesa-h .mesa-disponibles{margin-left:0;color:#D71920;font-size:12px;font-weight:700;white-space:nowrap;text-align:left}
 .mesa-h{align-items:center}
 .mesa-area{font-size:14px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
 .mesa-area.muted{font-weight:400}
@@ -1004,11 +1005,13 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
           '<div class="nm">' + esc(g.n) + '<small>' + esc(g.a || 'Sin área') + (a && a.t ? ' · ' + fmtTime(a.t) : '') + '</small></div></div>';
       }).join('') + '</div>' : '<div class="muted" style="font-size:13px">No hay invitados asignados a esta mesa.</div>') : '';
       var title = x.k === '' ? 'Sin mesa' : 'Mesa ' + esc(x.k);
+      var shortfall = x.k === '' ? 0 : Math.max(0, Math.min(10, seats) - n);
+      var availableText = shortfall ? '<span class="mesa-disponibles" title="Lugares disponibles para llegar al mínimo de '+Math.min(10,seats)+' personas">Disponibles '+shortfall+'</span>' : '';
       var tags = (over ? '<span class="tag bad">Sobrecupo: ' + (n-seats) + '</span>' : '') +
         (x.off && x.k !== '' ? '<span class="tag bad">Fuera del plano</span>' : '') +
         (!n ? '<span class="tag">Vacía</span>' : '');
       return '<div class="mesa-c' + (over ? ' over' : '') + (open ? ' open' : '') + (!n ? ' vacia' : '') + '">' +
-        '<button type="button" class="mesa-h" data-act="toggle" data-k="' + esc(x.k) + '" aria-expanded="' + open + '"><b>' + title + '</b><span>' + (open ? '−' : '+') + '</span></button>' +
+        '<button type="button" class="mesa-h" data-act="toggle" data-k="' + esc(x.k) + '" aria-expanded="' + open + '"><b>' + title + '</b>' + availableText + '<span>' + (open ? '−' : '+') + '</span></button>' +
         '<div class="mesa-area' + (area ? '' : ' muted') + '">' + esc(area || 'Sin área asignada') + '</div>' +
         '<div class="mesa-info"><span>' + n + (x.k !== '' ? '/' + seats : '') + ' asignados</span>' + (x.k !== '' ? '<span>' + Math.max(0,seats-n) + ' libres</span>' : '') + '</div>' +
         '<div class="bar" title="Progreso de llegadas"><i style="width:' + (n ? Math.round(inn/n*100) : 0) + '%"></i></div>' +
