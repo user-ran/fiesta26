@@ -508,7 +508,7 @@ function fixName(s, accents){
 }
 function fmtTime(t){ if (!t) return ''; try { return new Date(t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }); } catch(e){ return ''; } }
 function mesaVal(m){ return (m === 0 || m) ? m : null; }
-var REP_TABLES = [14,18,19,22,23];
+var REP_TABLES = [14,18,19,22,23,24,25];
 function reservedMesa(m){ return REP_TABLES.indexOf(Number(m)) >= 0; }
 function isRep(a){ return /^(?:titulares?\s+)?representaci(?:[oó]n|ones)(?:\s|$)/i.test(String(a||'').trim()); }
 function entityOf(a){ return isRep(a) ? String(a||'').trim().replace(/^(?:titulares?\s+)?representaci[oó]n\s*/i,'').replace(/\s*\(titular\)\s*$/i,'').replace(/^(?:titulares?\s+)?representaciones$/i,'').trim() : ''; }
@@ -550,7 +550,7 @@ function mountReception(root, api){
       '<label class="field sm">Mesa<input class="inp" data-w="m" type="number" min="1" value="' + esc(api.suggestTable() || '') + '"></label>' +
       '<button class="btn ok" data-act="walkin">Agregar y registrar</button>' +
       '<button class="btn ghost" data-act="walkcancel">Cancelar</button></div>' +
-      '<p class="muted" style="font-size:13px;margin:8px 0 0">La mesa sugerida es la primera con lugar libre. Representaciones: libre acomodo en mesas 14, 18, 19, 22 y 23.</p></div>';
+      '<p class="muted" style="font-size:13px;margin:8px 0 0">La mesa sugerida es la primera con lugar libre. Representaciones: libre acomodo en ' + repZone().toLowerCase() + '.</p></div>';
   }
   function render(){
     var text = q.value, t = norm(text);
@@ -702,7 +702,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
 
 (function(){
   var $ = function(s){ return document.querySelector(s); };
-  /* Plano del salón: posición fija de cada una de las 23 mesas.
+  /* Plano del salón: posición fija de cada una de las 25 mesas.
      k = forma: sq cuadrada · rh rectangular horizontal · rv rectangular vertical · big mesa larga */
   var PLAN = [
     {s:1,k:'sq',x:432,y:466},{s:2,k:'rv',x:432,y:332},{s:3,k:'sq',x:432,y:200},
@@ -710,10 +710,11 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     {s:8,k:'sq',x:118,y:466},{s:9,k:'rh',x:118,y:368},{s:10,k:'sq',x:118,y:270},{s:11,k:'rh',x:118,y:170},
     {s:12,k:'sq',x:796,y:468},{s:13,k:'rv',x:796,y:334},{s:14,k:'sq',x:796,y:206},
     {s:15,k:'sq',x:960,y:554},{s:16,k:'rh',x:960,y:454},{s:17,k:'big',x:960,y:324},{s:18,k:'rh',x:960,y:192},{s:19,k:'sq',x:960,y:94},
-    {s:20,k:'sq',x:1120,y:494},{s:21,k:'rh',x:1120,y:392},{s:22,k:'sq',x:1120,y:292},{s:23,k:'rh',x:1120,y:190}
+    {s:20,k:'sq',x:1120,y:494},{s:21,k:'rh',x:1120,y:392},{s:22,k:'sq',x:1120,y:292},{s:23,k:'rh',x:1120,y:190},
+    {s:24,k:'sq',x:1120,y:90},{s:25,k:'sq',x:796,y:565}
   ];
   var DIM = { sq: [64, 64], rh: [96, 58], rv: [58, 96], big: [66, 124] };
-  function defaultMapa(){ var t = {}; PLAN.forEach(function(p){ t[p.s] = { n: p.s, a: '', c: null }; }); return { t: t }; }
+  function defaultMapa(){ var t = {}; PLAN.forEach(function(p){ t[p.s] = { n: p.s, a: reservedMesa(p.s) ? 'Representaciones' : '', c: null }; }); return { t: t }; }
   function normMapa(m){
     var out = defaultMapa(), src = (m && m.t) || {}, used = {}, bad = [];
     PLAN.forEach(function(p){
@@ -1188,7 +1189,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   function assignArea(){
     var a = $('#aArea').value, m = Number($('#aMesa').value);
     if (!a || !m){ toast('Elige un área y un número de mesa.'); return; }
-    if (isRep(a) || reservedMesa(m)){ toast('Representaciones: libre acomodo. No se asigna ninguna de sus cinco mesas.'); return; }
+    if (isRep(a) || reservedMesa(m)){ toast('Representaciones: libre acomodo. No se asigna ninguna de sus mesas.'); return; }
     var map = {}, n = 0;
     S.G.forEach(function(g){ if (g.a === a){ map[g.id] = { m: m }; n++; } });
     patchGuests(map).then(function(){ toast(n + ' de ' + a + ' a la mesa ' + m + '.'); });
@@ -1478,7 +1479,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     if(reservedMesa(e.n)){
       var rs=repSummary(),groups=Object.create(null);
       rs.list.forEach(function(g){var k=entityOf(g.a)||'Entidad sin especificar';(groups[k]=groups[k]||[]).push(g);});
-      $('#tmList').innerHTML='<p class="sec-d">Lista general de las cinco mesas, no de esta mesa. '+rs.total+' invitados · '+rs.capacity+' lugares'+(rs.total>rs.capacity?' · Faltan '+(rs.total-rs.capacity)+' lugares':'')+'.</p>'+Object.keys(groups).sort(function(a,b){return a.localeCompare(b,'es');}).map(function(k){var gs=groups[k];return '<h3 class="sec" style="font-size:15px;margin:12px 0 6px">'+esc(k)+' · '+gs.filter(function(g){return S.arrivals[g.id];}).length+'/'+gs.length+' llegaron</h3><div class="mesa-list">'+gs.slice().sort(function(a,b){return a.n.localeCompare(b.n,'es');}).map(function(g){var a=S.arrivals[g.id];return '<div class="mini"><button class="chk'+(a?' on':'')+'" data-act="'+(a?'undo':'arrive')+'" data-id="'+esc(g.id)+'">'+(a?'✓':'')+'</button><div class="nm">'+esc(g.n)+'<small>'+esc(g.a)+(a&&a.t?' · '+fmtTime(a.t):'')+'</small></div></div>';}).join('')+'</div>';}).join('');
+      $('#tmList').innerHTML='<p class="sec-d">Lista general de las mesas de Representaciones, no de esta mesa. '+rs.total+' invitados · '+rs.capacity+' lugares'+(rs.total>rs.capacity?' · Faltan '+(rs.total-rs.capacity)+' lugares':'')+'.</p>'+Object.keys(groups).sort(function(a,b){return a.localeCompare(b,'es');}).map(function(k){var gs=groups[k];return '<h3 class="sec" style="font-size:15px;margin:12px 0 6px">'+esc(k)+' · '+gs.filter(function(g){return S.arrivals[g.id];}).length+'/'+gs.length+' llegaron</h3><div class="mesa-list">'+gs.slice().sort(function(a,b){return a.n.localeCompare(b.n,'es');}).map(function(g){var a=S.arrivals[g.id];return '<div class="mini"><button class="chk'+(a?' on':'')+'" data-act="'+(a?'undo':'arrive')+'" data-id="'+esc(g.id)+'">'+(a?'✓':'')+'</button><div class="nm">'+esc(g.n)+'<small>'+esc(g.a)+(a&&a.t?' · '+fmtTime(a.t):'')+'</small></div></div>';}).join('')+'</div>';}).join('');
       return;
     }
     $('#tmList').innerHTML = list.length ? '<div class="mesa-list">' + list.map(function(g){
