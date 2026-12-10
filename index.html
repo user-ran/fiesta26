@@ -510,8 +510,8 @@ function fmtTime(t){ if (!t) return ''; try { return new Date(t).toLocaleTimeStr
 function mesaVal(m){ return (m === 0 || m) ? m : null; }
 var REP_TABLES = [14,18,19,22,23];
 function reservedMesa(m){ return REP_TABLES.indexOf(Number(m)) >= 0; }
-function isRep(a){ return /^representaci[oó]n(?:\s|$)/i.test(String(a||'').trim()) || /^representaciones$/i.test(String(a||'').trim()); }
-function entityOf(a){ return isRep(a) ? String(a||'').trim().replace(/^representaci[oó]n\s*/i,'').replace(/\s*\(titular\)\s*$/i,'').replace(/^representaciones$/i,'').trim() : ''; }
+function isRep(a){ return /^(?:titulares?\s+)?representaci(?:[oó]n|ones)(?:\s|$)/i.test(String(a||'').trim()); }
+function entityOf(a){ return isRep(a) ? String(a||'').trim().replace(/^(?:titulares?\s+)?representaci[oó]n\s*/i,'').replace(/\s*\(titular\)\s*$/i,'').replace(/^(?:titulares?\s+)?representaciones$/i,'').trim() : ''; }
 function guestMesa(a,m){ return isRep(a) ? null : mesaVal(m); }
 function repZone(){ return 'Mesas ' + REP_TABLES.join(', '); }
 
