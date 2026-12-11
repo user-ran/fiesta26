@@ -1006,8 +1006,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
           '<div class="nm">' + esc(g.n) + '<small>' + esc(g.a || 'Sin área') + (a && a.t ? ' · ' + fmtTime(a.t) : '') + '</small></div></div>';
       }).join('') + '</div>' : '<div class="muted" style="font-size:13px">No hay invitados asignados a esta mesa.</div>') : '';
       var title = x.k === '' ? 'Sin mesa' : 'Mesa ' + esc(x.k);
-      var shortfall = x.k === '' ? 0 : Math.max(0, Math.min(10, seats) - n);
-      var availableText = shortfall ? '<span class="mesa-disponibles" title="Lugares disponibles para llegar al mínimo de '+Math.min(10,seats)+' personas">Disponibles '+shortfall+'</span>' : '';
+      var shortfall = x.k === '' ? 0 : Math.max(0, seats - n);
+      var availableText = shortfall ? '<span class="mesa-disponibles" title="Lugares disponibles de una capacidad de '+seats+' personas">Disponibles '+shortfall+'</span>' : '';
       var tags = (over ? '<span class="tag bad">Sobrecupo: ' + (n-seats) + '</span>' : '') +
         (x.off && x.k !== '' ? '<span class="tag bad">Fuera del plano</span>' : '') +
         (!n ? '<span class="tag">Vacía</span>' : '');
@@ -1441,8 +1441,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       if(reserved){shown='Representaciones';fill='#E4EDF8';}
       var f=fit(shown,w-8);
       var cText=reserved?seats+' lugares':mpMode==='asig'?(cnt+'/'+seats):('✓ '+arr+'/'+cnt);
-      var shortfall = reserved ? 0 : Math.max(0, Math.min(10, seats) - cnt);
-      var badge = shortfall ? '<g class="mp-shortfall" transform="translate('+(w/2-2)+','+(-h/2+2)+')"><title>Faltan '+shortfall+' personas para el mínimo de '+Math.min(10,seats)+'</title><circle r="12"/><text y="0">'+shortfall+'</text></g>' : '';
+      var shortfall = reserved ? 0 : Math.max(0, seats - cnt);
+      var badge = shortfall ? '<g class="mp-shortfall" transform="translate('+(w/2-2)+','+(-h/2+2)+')"><title>Lugares disponibles: '+shortfall+' de '+seats+'</title><circle r="12"/><text y="0">'+shortfall+'</text></g>' : '';
       s.push('<g class="mp-t' + (reserved ? ' rep' : '') + (cnt > seats ? ' over' : '') + (hitNums[n] ? ' hit' : '') + '" data-slot="' + p.s + '" transform="translate(' + p.x + ',' + p.y + ')" tabindex="0" role="button" aria-label="Mesa ' + n + (shown ? ', ' + esc(shown) : '') + ', ' + cnt + ' invitados">' +
         '<title>Mesa ' + n + (shown ? ' · ' + esc(shown) : '') + ' · ' + cnt + ' invitados, ' + arr + ' llegaron</title>' +
         chairs(p.k, w, h, seats) +
@@ -1462,7 +1462,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       ? '<span><i style="background:#fff"></i>Sin invitados</span><span><i style="background:rgba(188,149,92,.4)"></i>Con invitados</span><span><i style="background:rgba(188,149,92,.66)"></i>Llena</span><span><i style="background:#FDECEA;border-color:#B42318"></i>Sobrecupo</span>'
       : '<span><i style="background:#fff"></i>Nadie ha llegado</span><span><i style="background:rgba(23,120,74,.4)"></i>Van llegando</span><span><i style="background:rgba(23,120,74,.7)"></i>Mesa completa</span>') +
       '<span><i style="background:#E4EDF8;border-color:#5278A6"></i>Representaciones · libre acomodo</span>' +
-      '<span><i class="mp-shortfall-key"></i>Personas faltantes para llegar a 10</span>' +
+      '<span><i class="mp-shortfall-key"></i>Lugares disponibles por mesa</span>' +
       '<span>' + (adm ? 'Toca una mesa para editar su número, capacidad o área.' : 'Toca una mesa para ver sus invitados.') + '</span>';
   }
 
