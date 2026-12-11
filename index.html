@@ -515,7 +515,7 @@ function repExtraLimit(n){ return REP_EXTRA[Number(n)] || 0; }
 function reservedMesa(m){ return REP_TABLES.indexOf(Number(m)) >= 0; }
 function isRep(a){ return /^(?:titulares?\s+)?representaci(?:[oó]n|ones)(?:\s|$)/i.test(String(a||'').trim()); }
 function entityOf(a){ return isRep(a) ? String(a||'').trim().replace(/^(?:titulares?\s+)?representaci[oó]n\s*/i,'').replace(/\s*\(titular\)\s*$/i,'').replace(/^(?:titulares?\s+)?representaciones$/i,'').trim() : ''; }
-function guestMesa(a,m){ return isRep(a) ? null : mesaVal(m); }
+function guestMesa(a,m){ return mesaVal(m); }
 function repZone(){ return 'Mesas ' + REP_TABLES.join(', ') + ' + apoyo de mesas 20 y 21'; }
 
 /* Reception widget: used by the main page and by the offline kit.
@@ -538,7 +538,7 @@ function mountReception(root, api){
         '<div class="res-meta">' + esc(g.a || 'Sin área') + (g.w ? ' · agregado en puerta' : '') + '</div>' +
         (arr ? '<div class="res-in">✓ Ya llegó' + (arr.t ? ' · ' + fmtTime(arr.t) : '') + (arr.d ? ' · ' + esc(arr.d) : '') + '</div>' : '') +
       '</div>' +
-      (isRep(g.a) ? '<div class="res-mesa rep"><span>Representaciones · libre acomodo</span><b>' + repZone() + '</b></div>' : '<div class="res-mesa' + (m === null ? ' none' : '') + '"><span>Mesa</span><b>' + (m === null ? 'Sin mesa' : esc(m)) + '</b></div>') +
+      (isRep(g.a) && m===null ? '<div class="res-mesa rep"><span>Representaciones · libre acomodo</span><b>' + repZone() + '</b></div>' : '<div class="res-mesa' + (m === null ? ' none' : '') + '"><span>Mesa</span><b>' + (m === null ? 'Sin mesa' : esc(m)) + '</b></div>') +
       '<div class="res-act">' + (arr
         ? '<button class="btn ghost" data-act="undo" data-id="' + esc(g.id) + '">Deshacer</button>'
         : '<button class="btn primary big" data-act="arrive" data-id="' + esc(g.id) + '">Registrar llegada</button>') +
@@ -569,8 +569,8 @@ function mountReception(root, api){
     var mm = t.match(/^(?:mesa )?(\d{1,3})$/);
     if (mm){
       var num = Number(mm[1]);
-      var at = api.guests().filter(function(g){ return reservedMesa(num) ? isRep(g.a) : !isRep(g.a) && Number(g.m) === num; }).sort(function(a, b){ return a.n.localeCompare(b.n, 'es'); });
-      res.innerHTML = '<div class="rc-label">' + (reservedMesa(num) ? 'Representaciones · libre acomodo · ' + repZone() : 'Mesa '+num) + ' · ' + at.length + ' invitados</div>' +
+      var at = api.guests().filter(function(g){ return g.m!==null && Number(g.m) === num; }).sort(function(a, b){ return a.n.localeCompare(b.n, 'es'); });
+      res.innerHTML = '<div class="rc-label">' + ('Mesa '+num) + ' · ' + at.length + ' invitados</div>' +
         (at.length ? at.map(card).join('') : '<div class="empty">No hay nadie asignado a la mesa ' + num + '.</div>');
       return;
     }
@@ -586,7 +586,7 @@ function mountReception(root, api){
   function showBanner(g){
     var m = mesaVal(g.m);
     banner.innerHTML = '<div class="who"><small>Llegada registrada</small><b>' + esc(g.n) + '</b></div>' +
-      (isRep(g.a) ? '<div class="mesa rep"><span>Libre acomodo · Representaciones</span><b>' + repZone() + '</b></div>' : '<div class="mesa"><span>Mesa</span><b>' + (m === null ? '—' : esc(m)) + '</b></div>');
+      (isRep(g.a) && m===null ? '<div class="mesa rep"><span>Libre acomodo · Representaciones</span><b>' + repZone() + '</b></div>' : '<div class="mesa"><span>Mesa</span><b>' + (m === null ? '—' : esc(m)) + '</b></div>');
     banner.hidden = false;
     clearTimeout(bannerTimer);
     bannerTimer = setTimeout(function(){ banner.hidden = true; }, 6000);
@@ -982,7 +982,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   /* Mesas */
   function tablesData(){
     var t = {}, none = [], reps = [];
-    S.G.forEach(function(g){ if(isRep(g.a)){reps.push(g);return;} var m=mesaVal(g.m);if(m===null){none.push(g);return;}(t[m]=t[m]||[]).push(g);});
+    S.G.forEach(function(g){ var m=mesaVal(g.m); if(isRep(g.a)&&m===null){reps.push(g);return;}if(m===null){none.push(g);return;}(t[m]=t[m]||[]).push(g);});
     return { t:t,none:none,reps:reps };
   }
   function renderMesas(){
@@ -1000,14 +1000,10 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       '<div class="stat"><b>' + arrived + '/' + S.G.length + '</b><span>ya llegaron</span></div>' +
       '<div class="stat"><b>' + d.reps.length + '</b><span>representaciones · libre acomodo</span></div>' +
       '<div class="stat"><b>' + d.none.length + '</b><span>sin mesa</span></div>';
-    var summary=repSummary(), rn=repNumeric(summary);
+    var summary=repSummary();
     function item(k){ return { k:k, g:d.t[k] || [], off:!planned.has(k) }; }
     function matches(x){
-      if(reservedMesa(x.k)){
-        if(onlyP&&!(rn.tables[x.k]&&rn.tables[x.k].pending))return false;
-        return !f||('mesa '+x.k)===f||x.k===f||norm('Representaciones libre acomodo').indexOf(f)>=0||d.reps.some(function(g){return norm(g.n+' '+g.a).indexOf(f)>=0;});
-      }
-      if (onlyP && x.g.every(function(g){ return S.arrivals[g.id]; }) && !(rn.tables[x.k]&&rn.tables[x.k].pending)) return false;
+      if (onlyP && x.g.every(function(g){ return S.arrivals[g.id]; })) return false;
       if (!f) return true;
       var slot = slotOfNum(x.k);
       return (slot !== null && norm(S.mapa.t[slot].a).indexOf(f) >= 0) ||
@@ -1015,9 +1011,6 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
         ('mesa ' + x.k) === f || x.k === f || (x.k === '' && f === 'sin mesa');
     }
     function card(x){
-      if(reservedMesa(x.k)){
-        return '<div class="mesa-c rep"><button type="button" class="mesa-h" data-act="rep" data-slot="'+slotOfNum(x.k)+'"><b>Mesa '+esc(x.k)+'</b><span>+</span></button><div class="mesa-area">Representaciones</div><div class="mesa-info"><span>'+rn.tables[x.k].arrived+'/'+rn.tables[x.k].expected+' llegaron (est.)</span><span>'+rn.tables[x.k].pending+' pendientes</span></div><div class="bar"><i style="width:'+(rn.tables[x.k].expected?Math.round(rn.tables[x.k].arrived/rn.tables[x.k].expected*100):0)+'%"></i></div><div class="muted" style="font-size:12px">'+tableCapacity(x.k)+' lugares · reparto numérico estimado, sin asignación individual</div></div>';
-      }
       var n = x.g.length, inn = x.g.filter(function(g){ return S.arrivals[g.id]; }).length;
       var ar = Object.create(null); x.g.forEach(function(g){ if (g.a) ar[g.a] = (ar[g.a] || 0) + 1; });
       var seats = tableCapacity(x.k), slot = slotOfNum(x.k), namedArea = slot === null ? '' : S.mapa.t[slot].a;
@@ -1028,16 +1021,16 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
           '<div class="nm">' + esc(g.n) + '<small>' + esc(g.a || 'Sin área') + (a && a.t ? ' · ' + fmtTime(a.t) : '') + '</small></div></div>';
       }).join('') + '</div>' : '<div class="muted" style="font-size:13px">No hay invitados asignados a esta mesa.</div>') : '';
       var title = x.k === '' ? 'Sin mesa' : 'Mesa ' + esc(x.k);
-      var extra = repExtraAvailable(x.k,n), shortfall = x.k === '' ? 0 : Math.max(0, seats - n - extra);
+      var extra = repExtraAvailable(x.k,n), shortfall = x.k === '' ? 0 : Math.max(0, seats - n);
       var availableText = shortfall ? '<span class="mesa-disponibles" title="Lugares disponibles de una capacidad de '+seats+' personas">Disponibles '+shortfall+'</span>' : '';
       var tags = (over ? '<span class="tag bad">Sobrecupo: ' + (n-seats) + '</span>' : '') +
         (x.off && x.k !== '' ? '<span class="tag bad">Fuera del plano</span>' : '') +
         (!n ? '<span class="tag">Vacía</span>' : '');
-      return '<div class="mesa-c' + (over ? ' over' : '') + (open ? ' open' : '') + (!n ? ' vacia' : '') + '">' +
+      return '<div class="mesa-c' + (reservedMesa(x.k)?' rep':'') + (over ? ' over' : '') + (open ? ' open' : '') + (!n ? ' vacia' : '') + '">' +
         '<button type="button" class="mesa-h" data-act="toggle" data-k="' + esc(x.k) + '" aria-expanded="' + open + '"><b>' + title + '</b>' + availableText + '<span>' + (open ? '−' : '+') + '</span></button>' +
         '<div class="mesa-area' + (area ? '' : ' muted') + '">' + esc(area || 'Sin área asignada') + '</div>' +
         '<div class="mesa-info"><span>' + n + (x.k !== '' ? '/' + seats : '') + ' asignados</span>' + (x.k !== '' ? '<span>' + shortfall + ' libres</span>' : '') + '</div>' +
-        (repExtraLimit(x.k) ? '<div class="mesa-info" style="color:#5278A6;font-weight:700">'+extra+' de '+repExtraLimit(x.k)+' lugares de apoyo para Representaciones · '+rn.tables[x.k].arrived+' llegaron (est.) · '+rn.tables[x.k].pending+' pendientes</div>' : '') +
+        (repExtraLimit(x.k) ? '<div class="mesa-info" style="color:#5278A6;font-weight:700">'+x.g.filter(function(g){return isRep(g.a);}).length+' de Representaciones asignados</div>' : '') +
         '<div class="bar" title="Progreso de llegadas"><i style="width:' + (n ? Math.round(inn/n*100) : 0) + '%"></i></div>' +
         '<div class="mesa-info"><span>' + inn + ' llegaron</span><span>' + (n-inn) + ' pendientes</span></div>' +
         (tags ? '<div class="mesa-tags">' + tags + '</div>' : '') +
@@ -1046,7 +1039,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     }
     var html = planKeys.map(item).filter(matches).map(card).join('');
     if(!f||d.reps.some(function(g){return norm(g.n+' '+g.a).indexOf(f)>=0;})||norm('representaciones').indexOf(f)>=0){
-      html += '<div class="mesa-subtitle">Representaciones · '+repZone()+' · '+summary.total+' invitados / '+summary.capacity+' lugares · '+summary.arrived+' llegaron · '+(summary.total-summary.arrived)+' pendientes · reparto por mesa estimado'+(rn.unplaced?' · '+rn.unplaced+' sin cupo previsto ('+rn.unplacedPending+' pendientes)':'')+(summary.total>summary.capacity?' · Faltan '+(summary.total-summary.capacity)+' lugares':'')+'</div><div class="mesa-c rep" style="grid-column:1/-1"><button type="button" class="mesa-h" data-act="rep" data-slot="'+slotOfNum(REP_TABLES[0])+'"><b>Ver lista general por entidad</b><span>'+summary.arrived+'/'+summary.total+' llegaron · +</span></button></div>';
+      html += '<div class="mesa-subtitle">Representaciones · '+summary.arrived+'/'+summary.total+' llegaron · '+(summary.total-summary.arrived)+' pendientes · '+d.reps.length+' sin mesa asignada</div>';
+      if(d.reps.length) html += '<div class="mesa-c rep" style="grid-column:1/-1"><b>Representaciones sin mesa asignada</b><div class="mesa-list">'+d.reps.map(function(g){return '<div class="mini"><div class="nm">'+esc(g.n)+'<small>'+esc(g.a)+(S.arrivals[g.id]?' · Llegó':' · Pendiente')+'</small></div></div>';}).join('')+'</div></div>';
     }
     var extras = extraKeys.map(item).filter(matches);
     if (extras.length) html += '<div class="mesa-subtitle">Mesas fuera del plano</div>' + extras.map(card).join('');
@@ -1096,7 +1090,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
         return '<tr><td><input class="inp" data-id="' + esc(g.id) + '" data-f="n" value="' + esc(g.n) + '"></td>' +
           '<td><input class="inp" data-id="' + esc(g.id) + '" data-f="a" value="' + esc(g.a) + '" list="areasList"></td>' +
            '<td>' + esc(entityOf(g.a)) + '</td>' +
-           (isRep(g.a) ? '<td><span class="tag">Libre acomodo</span></td>' : '<td><input class="inp n" type="number" min="1" data-id="' + esc(g.id) + '" data-f="m" value="' + (g.m === null ? '' : esc(g.m)) + '"></td>') +
+           ('<td><input class="inp n" type="number" min="1" data-id="' + esc(g.id) + '" data-f="m" value="' + (g.m === null ? '' : esc(g.m)) + '"></td>') +
           '<td>' + (a ? '<span class="tag ok">✓ ' + (a.t ? fmtTime(a.t) : 'Sí') + '</span>' : '<span class="muted">—</span>') + (g.w ? ' <span class="tag warn">En puerta</span>' : '') + '</td>' +
           '<td style="text-align:right"><button class="btn ghost" data-del="' + esc(g.id) + '" title="Borrar">Borrar</button></td></tr>';
       }).join('') + '</tbody></table>';
@@ -1184,7 +1178,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     var seats = Number($('#aSeats').value) || 10, occ = {}, map = {}, groups = Object.create(null);
     var nums = PLAN.map(function(p){ return S.mapa.t[p.s].n; }).filter(function(n){return !reservedMesa(n);}).sort(function(a,b){ return a-b; });
     S.G.forEach(function(g){
-      if (isRep(g.a)) return;
+      if (isRep(g.a)){if(g.m!==null)occ[g.m]=(occ[g.m]||0)+1;return;}
       if (g.m !== null) occ[g.m] = (occ[g.m] || 0) + 1;
       else { var a = g.a || 'Sin área'; (groups[a] = groups[a] || []).push(g); }
     });
@@ -1315,8 +1309,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     var id = e.target.getAttribute('data-id'), f = e.target.getAttribute('data-f'); if (!id || !f) return;
     var v = e.target.value, o = {};
     if (f === 'n'){ v = fixName(v, false); if (!v) return; }
-    if (f === 'a'){ v = v.trim(); if(isRep(v)) o.m=null; }
-    if (f === 'm'){ v = v === '' ? null : Number(v); if(reservedMesa(v)){toast('Mesa reservada para representaciones.');var g=S.G.find(function(x){return x.id===id;});e.target.value=g&&g.m!==null?g.m:'';return;} }
+    if (f === 'a'){ v = v.trim(); }
+    if (f === 'm'){ v = v === '' ? null : Number(v); if(reservedMesa(v)&&!isRep((S.G.find(function(x){return x.id===id;})||{}).a)){toast('Mesa reservada para representaciones.');var g=S.G.find(function(x){return x.id===id;});e.target.value=g&&g.m!==null?g.m:'';return;} }
     o[f] = v; var map = {}; map[id] = o; patchGuests(map);
   });
   $('#lWrap').addEventListener('focusout', function(){ setTimeout(function(){ if (listDirty) renderList(); }, 0); });
@@ -1394,17 +1388,6 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     var by=guestsByNum(), base=REP_TABLES.reduce(function(sum,n){return sum+(slotOfNum(n)===null?0:tableCapacity(n));},0), extra=Object.keys(REP_EXTRA).reduce(function(sum,n){return sum+repExtraAvailable(n,(by[n]||[]).length);},0);
     return {list:list,total:list.length,arrived:list.filter(function(g){return S.arrivals[g.id];}).length,capacity:base+extra,base:base,extra:extra};
   }
-  // Reparto exclusivamente visual: no asigna invitados ni modifica las llegadas.
-  function repNumeric(rs){
-    var by=guestsByNum(), remaining=rs.total, arrived=rs.arrived, out={};
-    REP_TABLES.concat(Object.keys(REP_EXTRA).map(Number)).forEach(function(n){
-      var cap=reservedMesa(n)?(slotOfNum(n)===null?0:tableCapacity(n)):repExtraAvailable(n,(by[n]||[]).length);
-      var expected=Math.min(cap,remaining), inCount=Math.min(expected,arrived);
-      out[n]={expected:expected,arrived:inCount,pending:expected-inCount,cap:cap};
-      remaining-=expected;arrived-=inCount;
-    });
-    return {tables:out,unplaced:remaining,unplacedArrived:arrived,unplacedPending:remaining-arrived};
-  }
   function bgSvg(){
     var o = [];
     o.push('<rect class="mp-wall" x="16" y="30" width="1208" height="660" rx="6"/>');
@@ -1432,21 +1415,20 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   function renderMapa(){
     var wrap = $('#mpWrap'), by = guestsByNum(), seats = S.roster.seats, adm = isAdmin();
     var qv = $('#mpQ').value, hitNums = {}, hits = [];
-    if (norm(qv)){ hits = searchGuests(S.idx, qv, 12).hits; hits.forEach(function(o){ if (isRep(o.g.a)) REP_TABLES.concat(Object.keys(REP_EXTRA).map(Number)).forEach(function(n){hitNums[n]=1;}); else if (o.g.m !== null) hitNums[o.g.m] = 1; }); }
+    if (norm(qv)){ hits = searchGuests(S.idx, qv, 12).hits; hits.forEach(function(o){ if (o.g.m !== null) hitNums[o.g.m] = 1; else if (isRep(o.g.a)) REP_TABLES.forEach(function(n){hitNums[n]=1;}); }); }
     wrap.classList.toggle('q', hits.length > 0);
 
     var onPlan = {}; PLAN.forEach(function(p){ onPlan[S.mapa.t[p.s].n] = 1; });
     var rs=repSummary(), G = S.G.length, cap = PLAN.reduce(function(sum,p){ return sum + tableCapacity(S.mapa.t[p.s].n); },0), placed = 0, none = 0, off = 0, offN = {};
-    S.G.forEach(function(g){ if(isRep(g.a)) return; if (g.m === null) none++; else if (onPlan[g.m]) placed++; else { off++; offN[g.m] = 1; } });
+    S.G.forEach(function(g){ if (g.m === null) none++; else if (onPlan[g.m]) placed++; else { off++; offN[g.m] = 1; } });
     $('#mpStats').innerHTML =
       '<div class="stat"><b>' + G + '</b><span>invitados</span></div>' +
       '<div class="stat"><b>' + cap + '</b><span>lugares · ' + PLAN.length + ' mesas</span></div>' +
       '<div class="stat"><b>' + placed + '</b><span>con mesa asignada</span></div>' +
-      '<div class="stat"><b>' + rs.total + '/' + rs.capacity + '</b><span>representaciones · libre acomodo</span></div>' +
+      '<div class="stat"><b>' + rs.arrived + '/' + rs.total + '</b><span>representaciones · llegaron</span></div>' +
       '<div class="stat"><b>' + none + '</b><span>sin mesa</span></div>' +
       '<div class="stat"><b>' + arrivedCount() + '</b><span>ya llegaron</span></div>';
-    var rn=repNumeric(rs);
-    var al = '<div class="mp-alert '+(rs.total>rs.capacity?'bad':'ok')+'"><b>Representaciones · '+repZone()+'</b> · '+rs.total+' invitados, '+rs.capacity+' lugares ('+rs.base+' propios + '+rs.extra+' de apoyo: mesa 20, '+repExtraAvailable(20,(by[20]||[]).length)+'; mesa 21, '+repExtraAvailable(21,(by[21]||[]).length)+'), '+rs.arrived+' llegadas, '+(rs.total-rs.arrived)+' pendientes. '+(rs.total>rs.capacity?'Faltan '+(rs.total-rs.capacity)+' lugares si asisten todos. ':'')+'Sin asignación individual. Los conteos por mesa son estimados en orden numérico, primero las mesas exclusivas y luego las de apoyo.'+(rn.unplaced?' Sin cupo previsto: '+rn.unplaced+' ('+rn.unplacedPending+' pendientes).':'')+'</div>';
+    var al = '<div class="mp-alert ok"><b>Representaciones</b> · '+rs.arrived+'/'+rs.total+' llegaron · '+(rs.total-rs.arrived)+' pendientes · '+rs.list.filter(function(g){return g.m===null;}).length+' sin mesa asignada. Las mesas automáticas son un acomodo reconstruido por orden de llegada.</div>';
     if (G > cap) al += '<div class="mp-alert bad"><b>Faltan ' + (G - cap) + ' lugares.</b> Hay ' + G + ' invitados y el plano tiene capacidad para ' + cap + '.</div>';
     if (off) al += '<div class="mp-alert warn">' + off + ' invitados tienen una mesa que no existe en el plano (' + Object.keys(offN).sort(function(a, b){ return a - b; }).join(', ') + '). Cambia el número de alguna mesa o reasígnalos en “Preparar lista”.</div>';
     if (adm && S.mode === 'api' && S.mapaSync === false) al += '<div class="mp-alert warn">El Apps Script todavía no guarda el mapa: pega la versión nueva de Code.gs y vuelve a implementar. Mientras tanto, los cambios del mapa solo se ven en este dispositivo.</div>';
@@ -1459,8 +1441,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     $('#mpSeatsW').hidden = !adm;
 
     $('#mpHits').innerHTML = !norm(qv) ? '' : (hits.length ? hits.slice(0, 6).map(function(o){
-      var sl = isRep(o.g.a) ? slotOfNum(REP_TABLES[0]) : o.g.m === null ? null : slotOfNum(o.g.m);
-      return '<button class="chip"' + (sl ? ' data-slot="' + sl + '"' : '') + '>' + esc(o.g.n) + ' → ' + (isRep(o.g.a) ? 'Representaciones · libre acomodo' : o.g.m === null ? 'sin mesa' : 'Mesa ' + esc(o.g.m)) + '</button>';
+      var sl = o.g.m === null ? null : slotOfNum(o.g.m);
+      return '<button class="chip"' + (sl ? ' data-slot="' + sl + '"' : '') + '>' + esc(o.g.n) + ' → ' + (o.g.m === null ? 'sin mesa' : 'Mesa ' + esc(o.g.m)) + '</button>';
     }).join('') : '<span class="muted" style="font-size:14px">Sin resultados.</span>');
 
     var s = ['<svg class="mp-svg" id="mpSvg" viewBox="0 0 1240 800" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Plano del salón con ' + PLAN.length + ' mesas">', BG];
@@ -1474,24 +1456,22 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
         if (cnt > seats) fill = '#FDECEA';
       } else fill = cnt ? 'rgba(23,120,74,' + (0.10 + 0.6 * (arr / cnt)).toFixed(2) + ')' : '#fff';
       var reserved=reservedMesa(n);
-      if(reserved){shown='Representaciones';fill='#E4EDF8';}
+      if(reserved){shown='Representaciones';if(mpMode==='asig')fill='#E4EDF8';}
       if(repExtraLimit(n)) shown += ' + Rep.';
       var f=fit(shown,w-8);
-      var extra=repExtraAvailable(n,cnt);
-      var rp=rn.tables[n]||{expected:0,arrived:0,pending:0};
-      var exp=reserved?rp.expected:cnt+rp.expected, seen=reserved?rp.arrived:arr+rp.arrived;
-      var cText=mpMode==='asig'?(reserved?(rp.expected+'/'+seats+' est.'):(cnt+extra)+'/'+seats):('✓ '+seen+'/'+exp+(reserved||repExtraLimit(n)?' est.':''));
-      var shortfall = mpMode==='asig' ? (reserved ? Math.max(0,seats-rp.expected) : Math.max(0,seats-cnt-extra)) : Math.max(0,exp-seen);
-      if(mpMode!=='asig'){shortfall=Math.max(0,exp-seen); if(reserved||repExtraLimit(n)){fill=exp?'rgba(23,120,74,'+(0.10+0.6*seen/exp).toFixed(2)+')':'#E4EDF8';}}
-      var badge = shortfall ? '<g class="mp-shortfall" transform="translate('+(w/2-2)+','+(-h/2+2)+')"><title>'+(mpMode==='asig'?'Lugares disponibles: ':'Pendientes de llegar: ')+shortfall+((reserved||repExtraLimit(n))&&mpMode!=='asig'?' (estimado)':'')+'</title><circle r="12"/><text y="0">'+shortfall+'</text></g>' : '';
+      var extra=repExtraLimit(n)?list.filter(function(g){return isRep(g.a);}).length:0;
+      var exp=cnt, seen=arr;
+      var cText=mpMode==='asig'?(cnt+'/'+seats):('✓ '+seen+'/'+exp);
+      var shortfall=mpMode==='asig'?Math.max(0,seats-cnt):Math.max(0,exp-seen);
+      var badge = shortfall ? '<g class="mp-shortfall" transform="translate('+(w/2-2)+','+(-h/2+2)+')"><title>'+(mpMode==='asig'?'Lugares disponibles: ':'Pendientes de llegar: ')+shortfall+'</title><circle r="12"/><text y="0">'+shortfall+'</text></g>' : '';
       s.push('<g class="mp-t' + (reserved ? ' rep' : '') + (cnt > seats ? ' over' : '') + (hitNums[n] ? ' hit' : '') + '" data-slot="' + p.s + '" transform="translate(' + p.x + ',' + p.y + ')" tabindex="0" role="button" aria-label="Mesa ' + n + (shown ? ', ' + esc(shown) : '') + ', ' + cnt + ' invitados">' +
-        '<title>Mesa ' + n + (shown ? ' · ' + esc(shown) : '') + ' · ' + exp + ' previstos, ' + seen + ' llegaron' + (reserved||repExtraLimit(n)?' (reparto estimado)':'') + '</title>' +
+        '<title>Mesa ' + n + (shown ? ' · ' + esc(shown) : '') + ' · ' + exp + ' previstos, ' + seen + ' llegaron' + '</title>' +
         chairs(p.k, w, h, seats) +
         '<rect class="mp-body" x="' + (-w / 2) + '" y="' + (-h / 2) + '" width="' + w + '" height="' + h + '" rx="10" style="fill:' + fill + '"/>' +
         '<text class="mp-n" y="-6">' + n + '</text>' +
         (shown ? '<text class="mp-a' + (manual ? '' : ' der') + '" y="8" style="font-size:' + f.fs + 'px">' + esc(f.t) + '</text>'
                : (adm ? '<text class="mp-a der" y="8" style="font-size:10px;opacity:.55">+ área</text>' : '')) +
-        '<text class="mp-c" y="23">' + cText + '</text>' + (extra ? '<g transform="translate('+(-w/2+2)+','+(-h/2+2)+')"><title>'+extra+' lugares de apoyo para Representaciones</title><circle r="10" fill="#5278A6" stroke="#fff" stroke-width="1.5"/><text class="mp-c" y="3" style="fill:white;font-weight:800">'+extra+'</text></g>' : '') + badge + '</g>');
+        '<text class="mp-c" y="23">' + cText + '</text>' + (extra ? '<g transform="translate('+(-w/2+2)+','+(-h/2+2)+')"><title>'+extra+' invitados de Representaciones asignados</title><circle r="10" fill="#5278A6" stroke="#fff" stroke-width="1.5"/><text class="mp-c" y="3" style="fill:white;font-weight:800">'+extra+'</text></g>' : '') + badge + '</g>');
     });
     s.push('</svg>');
     var sl = wrap.scrollLeft, st = wrap.scrollTop;
@@ -1502,8 +1482,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     $('#mpLegend').innerHTML = (mpMode === 'asig'
       ? '<span><i style="background:#fff"></i>Sin invitados</span><span><i style="background:rgba(188,149,92,.4)"></i>Con invitados</span><span><i style="background:rgba(188,149,92,.66)"></i>Llena</span><span><i style="background:#FDECEA;border-color:#B42318"></i>Sobrecupo</span>'
       : '<span><i style="background:#fff"></i>Nadie ha llegado</span><span><i style="background:rgba(23,120,74,.4)"></i>Van llegando</span><span><i style="background:rgba(23,120,74,.7)"></i>Mesa completa</span>') +
-      '<span><i style="background:#E4EDF8;border-color:#5278A6"></i>Representaciones · libre acomodo</span>' +
-      '<span><i class="mp-shortfall-key"></i>'+(mpMode==='asig'?'Lugares disponibles por mesa':'Pendientes de llegar (est. en Representaciones)')+'</span><span><i style="background:#5278A6;border-radius:50%"></i>Lugares de apoyo para Representaciones</span>' +
+      '<span><i style="background:#E4EDF8;border-color:#5278A6"></i>Representaciones</span>' +
+      '<span><i class="mp-shortfall-key"></i>'+(mpMode==='asig'?'Lugares disponibles por mesa':'Pendientes de llegar')+'</span><span><i style="background:#5278A6;border-radius:50%"></i>Invitados de Representaciones en mesas de apoyo</span>' +
       '<span>' + (adm ? 'Toca una mesa para editar su número, capacidad o área.' : 'Toca una mesa para ver sus invitados.') + '</span>';
   }
 
@@ -1511,18 +1491,11 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     if (S.tm === null) return;
     var e = S.mapa.t[S.tm], list = guestsByNum()[e.n] || [], arr = list.filter(function(g){ return S.arrivals[g.id]; }).length, area = e.a || derivedArea(list);
     $('#tmTitle').textContent = 'Mesa ' + e.n;
-    if(reservedMesa(e.n)){var rs=repSummary(),rp=repNumeric(rs).tables[e.n];$('#tmStats').textContent='Representaciones · '+rp.arrived+'/'+rp.expected+' llegadas estimadas · '+rp.pending+' pendientes estimados · '+tableCapacity(e.n)+' lugares · libre acomodo';return;}
-    $('#tmStats').textContent = (area ? area + ' · ' : '') + list.length + '/' + tableCapacity(e.n) + ' asignados · ' + arr + ' llegaron' + (repExtraLimit(e.n)?' · '+repExtraAvailable(e.n,list.length)+' lugares de apoyo para Representaciones (sin nombres fijos; '+repNumeric(repSummary()).tables[e.n].pending+' pendientes estimados)':'');
+    $('#tmStats').textContent = (area ? area + ' · ' : '') + list.length + '/' + tableCapacity(e.n) + ' asignados · ' + arr + ' llegaron' + (repExtraLimit(e.n)?' · '+list.filter(function(g){return isRep(g.a);}).length+' de Representaciones':'');
   }
   function renderTmList(){
     if (S.tm === null) return;
     var e = S.mapa.t[S.tm], list = (guestsByNum()[e.n] || []).slice().sort(function(a, b){ return a.n.localeCompare(b.n, 'es'); });
-    if(reservedMesa(e.n)){
-      var rs=repSummary(),groups=Object.create(null);
-      rs.list.forEach(function(g){var k=entityOf(g.a)||'Entidad sin especificar';(groups[k]=groups[k]||[]).push(g);});
-      $('#tmList').innerHTML='<p class="sec-d">Lista general de las mesas de Representaciones, no de esta mesa. '+rs.total+' invitados · '+rs.capacity+' lugares'+(rs.total>rs.capacity?' · Faltan '+(rs.total-rs.capacity)+' lugares':'')+'.</p>'+Object.keys(groups).sort(function(a,b){return a.localeCompare(b,'es');}).map(function(k){var gs=groups[k];return '<h3 class="sec" style="font-size:15px;margin:12px 0 6px">'+esc(k)+' · '+gs.filter(function(g){return S.arrivals[g.id];}).length+'/'+gs.length+' llegaron</h3><div class="mesa-list">'+gs.slice().sort(function(a,b){return a.n.localeCompare(b.n,'es');}).map(function(g){var a=S.arrivals[g.id];return '<div class="mini"><button class="chk'+(a?' on':'')+'" data-act="'+(a?'undo':'arrive')+'" data-id="'+esc(g.id)+'">'+(a?'✓':'')+'</button><div class="nm">'+esc(g.n)+'<small>'+esc(g.a)+(a&&a.t?' · '+fmtTime(a.t):'')+'</small></div></div>';}).join('')+'</div>';}).join('');
-      return;
-    }
     $('#tmList').innerHTML = list.length ? '<div class="mesa-list">' + list.map(function(g){
       var a = S.arrivals[g.id];
       return '<div class="mini"><button class="chk' + (a ? ' on' : '') + '" data-act="' + (a ? 'undo' : 'arrive') + '" data-id="' + esc(g.id) + '" title="' + (a ? 'Deshacer llegada' : 'Registrar llegada') + '">' + (a ? '✓' : '') + '</button>' +
