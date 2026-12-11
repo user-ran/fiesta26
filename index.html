@@ -781,6 +781,18 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     });
     arr.sort(function(a, b){ return a.o - b.o || (a.id < b.id ? -1 : 1); });
     S.G = arr; S.idx = buildIndex(arr);
+    reconcileRepDisplay();
+  }
+  function reconcileRepDisplay(){
+    // Rebuild from the last server roster, so a provisional placement never becomes a saved assignment.
+    var counts={}, order=[14,18,19,24,23,22,25], missing=[], reconstructed=0;
+    S.G.forEach(function(g){var raw=S.roster.guests[g.id];g.m=guestMesa(g.a,raw&&raw.m);if(g.m!==null)counts[g.m]=(counts[g.m]||0)+1;});
+    S.G.forEach(function(g){if(isRep(g.a)&&g.m===null&&S.arrivals[g.id])missing.push(g);});
+    missing.sort(function(a,b){return (Number(S.arrivals[a.id].t)||0)-(Number(S.arrivals[b.id].t)||0)||a.o-b.o||a.id.localeCompare(b.id);});
+    var manual=missing.find(function(g){return g.id==='s43dbf7bc94';});
+    if(manual&&((counts[21]||0)<tableCapacity(21))){manual.m=21;counts[21]=(counts[21]||0)+1;reconstructed++;}
+    missing.forEach(function(g){if(g.m!==null)return;var n=order.find(function(n){return (counts[n]||0)<tableCapacity(n);});if(n!==undefined){g.m=n;counts[n]=(counts[n]||0)+1;reconstructed++;}});
+    S.repReconstructed=reconstructed; S.idx=buildIndex(S.G);
   }
   function areas(){ var s = {}; S.G.forEach(function(g){ if (g.a) s[g.a] = 1; }); return Object.keys(s).sort(function(a, b){ return a.localeCompare(b, 'es'); }); }
   function arrivedCount(){ var n = 0; S.G.forEach(function(g){ if (S.arrivals[g.id]) n++; }); return n; }
@@ -808,8 +820,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     S.role = r.role; S.sheetUrl = r.sheetUrl || ''; S.puertaKey = r.puertaKey || '';
     var g = {};
     (r.guests || []).forEach(function(x){ g[x.id] = { n: x.n, a: x.a, m: x.m, o: x.o, w: x.w }; });
-    setRoster({ title: r.title, seats: r.seats, guests: g });
     S.arrivals = r.arrivals || {};
+    setRoster({ title: r.title, seats: r.seats, guests: g });
     if ('mapa' in r){
       S.mapaSync = true;
       if (r.mapa){
@@ -826,6 +838,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       }
     }
     else if (S.mapaSync === null) S.mapaSync = false;
+    reconcileRepDisplay();
     if (prevRole !== S.role) applyRole();
     renderAll();
   }
@@ -833,8 +846,8 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   function poll(){
     if (S.mode !== 'api') return;
     if (pend > 0){ schedule(1500); return; }
-    var full = Date.now() - lastFull > 30000;
-    api({ action: 'list', v: full ? '' : lastV }).then(function(r){
+    // Direct edits to Sheets may not advance the Apps Script version counter.
+    api({ action: 'list', v: '' }).then(function(r){
       lastOk = Date.now(); failures = 0;
       if (pend === 0) applyServer(r);
       renderHeader(); schedule();
@@ -896,7 +909,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   }
   function clearArrivals(){ S.arrivals = {}; afterArrivals(); saveLocal(); if (rc) rc.refresh(); send({ action: 'clearArrivals' }).then(function(){ toast('Registro de llegadas borrado.'); }); }
   function clearAll(){ setRoster({ title: S.roster.title, seats: S.roster.seats, guests: {} }); S.arrivals = {}; renderAll(); saveLocal(); send({ action: 'clearAll' }); }
-  function afterArrivals(){ renderHeader(); if (tab === 'mesas') renderMesas(); if (tab === 'mapa') renderMapa(); if (tab === 'preparar') renderList(); renderTmHead(); renderTmList(); }
+  function afterArrivals(){ reconcileRepDisplay(); renderHeader(); if (tab === 'mesas') renderMesas(); if (tab === 'mapa') renderMapa(); if (tab === 'preparar') renderList(); renderTmHead(); renderTmList(); }
 
   /* ---------- Conexión ---------- */
   function showConnect(msg){
@@ -1428,12 +1441,13 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       '<div class="stat"><b>' + rs.arrived + '/' + rs.total + '</b><span>representaciones · llegaron</span></div>' +
       '<div class="stat"><b>' + none + '</b><span>sin mesa</span></div>' +
       '<div class="stat"><b>' + arrivedCount() + '</b><span>ya llegaron</span></div>';
-    var al = '<div class="mp-alert ok"><b>Representaciones</b> · '+rs.arrived+'/'+rs.total+' llegaron · '+(rs.total-rs.arrived)+' pendientes · '+rs.list.filter(function(g){return g.m===null;}).length+' sin mesa asignada. Las mesas automáticas son un acomodo reconstruido por orden de llegada.</div>';
+    var al = '<div class="mp-alert ok"><b>Representaciones</b> · '+rs.arrived+'/'+rs.total+' llegaron · '+(rs.total-rs.arrived)+' pendientes · '+rs.list.filter(function(g){return g.m===null;}).length+' sin mesa asignada. Las mesas automáticas son un acomodo reconstruido por orden de llegada.</div>'+(S.repReconstructed?'<div class="mp-alert warn">El servidor aún no ha devuelto '+S.repReconstructed+' asignaciones; se completan temporalmente en pantalla según las llegadas, sin alterar el Sheet.</div>':'');
     if (G > cap) al += '<div class="mp-alert bad"><b>Faltan ' + (G - cap) + ' lugares.</b> Hay ' + G + ' invitados y el plano tiene capacidad para ' + cap + '.</div>';
     if (off) al += '<div class="mp-alert warn">' + off + ' invitados tienen una mesa que no existe en el plano (' + Object.keys(offN).sort(function(a, b){ return a - b; }).join(', ') + '). Cambia el número de alguna mesa o reasígnalos en “Preparar lista”.</div>';
     if (adm && S.mode === 'api' && S.mapaSync === false) al += '<div class="mp-alert warn">El Apps Script todavía no guarda el mapa: pega la versión nueva de Code.gs y vuelve a implementar. Mientras tanto, los cambios del mapa solo se ven en este dispositivo.</div>';
     if (adm && S.mode === 'api' && S.capacityLocal) al += '<div class="mp-alert warn">El servidor no devolvió las capacidades individuales. Se conservan en este dispositivo; revisa el Apps Script para sincronizarlas.</div>';
-    $('#mpMsg').innerHTML = al;
+    $('#mpMsg').innerHTML = al + '<div style="margin-bottom:10px"><button type="button" class="btn ghost" id="mpRefresh">Actualizar desde Google Sheets</button></div>';
+    $('#mpRefresh').onclick=function(){if(S.mode==='api'){lastV='';poll();}else{toast('Sin conexión al Sheet.');}};
 
     var sel = $('#mpSeats'), opts = [10, 11, 12];
     if (opts.indexOf(seats) < 0){ opts.push(seats); opts.sort(function(a, b){ return a - b; }); }
