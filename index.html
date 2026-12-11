@@ -708,13 +708,31 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   /* Plano del salón: posición fija de cada una de las 25 mesas.
      k = forma: sq cuadrada · rh rectangular horizontal · rv rectangular vertical · big mesa larga */
   var PLAN = [
-    {s:1,k:'sq',x:432,y:466},{s:2,k:'rv',x:432,y:332},{s:3,k:'sq',x:432,y:200},
-    {s:4,k:'rh',x:268,y:470},{s:5,k:'sq',x:268,y:368},{s:6,k:'rh',x:268,y:266},{s:7,k:'sq',x:268,y:166},
-    {s:8,k:'sq',x:118,y:466},{s:9,k:'rh',x:118,y:368},{s:10,k:'sq',x:118,y:270},{s:11,k:'rh',x:118,y:170},
-    {s:12,k:'sq',x:796,y:468},{s:13,k:'rv',x:796,y:334},{s:14,k:'sq',x:796,y:206},
-    {s:15,k:'sq',x:960,y:554},{s:16,k:'rh',x:960,y:454},{s:17,k:'big',x:960,y:324},{s:18,k:'rh',x:960,y:192},{s:19,k:'sq',x:960,y:94},
-    {s:20,k:'sq',x:1120,y:494},{s:21,k:'rh',x:1120,y:392},{s:22,k:'sq',x:1120,y:292},{s:23,k:'rh',x:1120,y:190},
-    {s:24,k:'sq',x:1120,y:90},{s:25,k:'sq',x:1120,y:-20}
+    {s:1,k:'rv',x:432,y:535},
+    {s:2,k:'sq',x:432,y:375},
+    {s:3,k:'rv',x:432,y:230},
+    {s:4,k:'sq',x:268,y:540},
+    {s:5,k:'rh',x:268,y:420},
+    {s:6,k:'sq',x:268,y:300},
+    {s:7,k:'rh',x:268,y:185},
+    {s:8,k:'sq',x:105,y:545},
+    {s:9,k:'sq',x:105,y:435},
+    {s:10,k:'sq',x:105,y:325},
+    {s:11,k:'sq',x:105,y:215},
+    {s:12,k:'rv',x:796,y:520},
+    {s:13,k:'sq',x:796,y:365},
+    {s:14,k:'rv',x:796,y:215},
+    {s:15,k:'sq',x:105,y:105},
+    {s:16,k:'rh',x:960,y:493},
+    {s:17,k:'big',x:960,y:350},
+    {s:18,k:'rh',x:960,y:215},
+    {s:19,k:'sq',x:960,y:106},
+    {s:20,k:'sq',x:1120,y:570},
+    {s:21,k:'sq',x:1120,y:460},
+    {s:22,k:'rh',x:1120,y:350},
+    {s:23,k:'sq',x:1120,y:240},
+    {s:24,k:'sq',x:1120,y:130},
+    {s:25,k:'sq',x:960,y:610}
   ];
   var DIM = { sq: [64, 64], rh: [96, 58], rv: [58, 96], big: [66, 124] };
   function defaultMapa(){ var t = {}; PLAN.forEach(function(p){ t[p.s] = { n: p.s, a: reservedMesa(p.s) ? 'Representaciones' : '', c: null }; }); return { t: t }; }
@@ -1378,9 +1396,9 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
   }
   function bgSvg(){
     var o = [];
-    o.push('<rect class="mp-wall" x="16" y="-80" width="1208" height="700" rx="6"/>');
-    o.push('<line x1="860" y1="-80" x2="860" y2="620" stroke="#E2B100" stroke-width="7"/>');
-    o.push('<line x1="860" y1="-80" x2="860" y2="620" stroke="#2A221D" stroke-width="7" stroke-dasharray="9 9"/>');
+    o.push('<rect class="mp-wall" x="16" y="30" width="1208" height="660" rx="6"/>');
+    o.push('<line x1="860" y1="30" x2="860" y2="690" stroke="#E2B100" stroke-width="7"/>');
+    o.push('<line x1="860" y1="30" x2="860" y2="690" stroke="#2A221D" stroke-width="7" stroke-dasharray="9 9"/>');
     o.push('<rect class="mp-fix" x="460" y="40" width="324" height="68" rx="6"/><line class="mp-fixl" x1="460" y1="72" x2="784" y2="72"/>');
     o.push('<text class="mp-lbl" x="622" y="61">pantalla</text><text class="mp-lbl" x="622" y="96">escenario</text>');
     o.push('<rect class="mp-fix" x="798" y="52" width="46" height="40" rx="8"/><text class="mp-lbl" x="821" y="77">DJ</text>');
@@ -1392,10 +1410,10 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
     function room(x, y, w, h, t, cls){
       o.push('<rect class="' + (cls || 'mp-fix') + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="8"/><text class="mp-lbl' + (cls ? ' in' : '') + '" x="' + (x + w / 2) + '" y="' + (y + h / 2 + 5) + '">' + t + '</text>');
     }
-    room(16, 648, 96, 56, 'WC ♂'); room(170, 648, 112, 56, 'Cocina');
-    room(380, 640, 140, 70, 'ENTRADA', 'mp-door'); room(600, 648, 112, 56, 'Guardarropa');
-    room(930, 648, 96, 56, 'WC ♀'); room(1100, 648, 108, 56, 'Puerta');
-    o.push('<path d="M450 622 l-9 14 h18 z" fill="#BC955C"/>');
+    room(16, 718, 96, 56, 'WC ♂'); room(170, 718, 112, 56, 'Cocina');
+    room(380, 710, 140, 70, 'ENTRADA', 'mp-door'); room(600, 718, 112, 56, 'Guardarropa');
+    room(930, 718, 96, 56, 'WC ♀'); room(1100, 718, 108, 56, 'Puerta');
+    o.push('<path d="M450 692 l-9 14 h18 z" fill="#BC955C"/>');
     return o.join('');
   }
   var BG = bgSvg();
@@ -1433,7 +1451,7 @@ var API_URL = 'https://script.google.com/macros/s/AKfycbzbEK84zUJHAp537URSqksy93
       return '<button class="chip"' + (sl ? ' data-slot="' + sl + '"' : '') + '>' + esc(o.g.n) + ' → ' + (isRep(o.g.a) ? 'Representaciones · libre acomodo' : o.g.m === null ? 'sin mesa' : 'Mesa ' + esc(o.g.m)) + '</button>';
     }).join('') : '<span class="muted" style="font-size:14px">Sin resultados.</span>');
 
-    var s = ['<svg class="mp-svg" id="mpSvg" viewBox="0 -100 1240 830" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Plano del salón con ' + PLAN.length + ' mesas">', BG];
+    var s = ['<svg class="mp-svg" id="mpSvg" viewBox="0 0 1240 800" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Plano del salón con ' + PLAN.length + ' mesas">', BG];
     PLAN.forEach(function(p){
       var e = S.mapa.t[p.s], n = e.n, list = by[n] || [], cnt = list.length, seats = tableCapacity(n);
       var arr = list.filter(function(g){ return S.arrivals[g.id]; }).length;
